@@ -212,6 +212,8 @@ Route::prefix('admin')->group(function () {
             Route::get('dsr-collection/index', 'index')->name('dsr-collections.index');
             Route::get('dsr-collection/create', 'create')->name('dsr-collections.create');
             Route::post('dsr-collection/store', 'store')->name('dsr-collections.store');
+            Route::get('dsr-collection/{dsrCollection}/map', 'map')->name('dsr-collections.map');
+            Route::post('dsr-collection/{dsrCollection}/map', 'storeMap')->name('dsr-collections.map.store');
             Route::get('dsr-collection/{dsrCollection}/show', 'show')->name('dsr-collections.show');
             Route::delete('dsr-collection/{dsrCollection}', 'destroy')->name('dsr-collections.destroy');
         });

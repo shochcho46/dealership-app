@@ -35,6 +35,16 @@ class DsrCollectionResource extends JsonResource
                 ? $this->collection_date->format('Y-m-d') 
                 : $this->collection_date,
             'note' => $this->note,
+            // Invoice mapping (legacy | not_mapped | partial | mapped)
+            'map_status' => $this->map_status,
+            'mapped_amount' => number_format($this->mapped_amount, 2, '.', ''),
+            'unmapped_amount' => number_format($this->unmapped_amount, 2, '.', ''),
+            'linked_invoices' => $this->payments->map(fn ($payment) => [
+                'payment_id' => $payment->id,
+                'order_id' => $payment->order_id,
+                'invoice_id' => $payment->order?->invoice_id,
+                'amount' => number_format($payment->amount, 2, '.', ''),
+            ])->values(),
             'created_by' => [
                 'id' => $this->createdBy?->id,
                 'name' => $this->createdBy?->name,

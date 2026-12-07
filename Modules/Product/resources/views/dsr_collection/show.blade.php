@@ -136,15 +136,66 @@
                     </div>
                 </div>
 
+                <!-- Invoice Mapping -->
+                @if($dsrCollection->is_mappable)
+                    <div class="card mb-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="mdi mdi-link-variant me-1"></i> Invoice Mapping</h5>
+                            <span>
+                                Mapped: <strong>৳{{ number_format($dsrCollection->mapped_amount, 2) }}</strong>
+                                · Left: <strong>৳{{ number_format($dsrCollection->unmapped_amount, 2) }}</strong>
+                            </span>
+                        </div>
+                        <div class="card-body">
+                            @if($dsrCollection->payments->isNotEmpty())
+                                <table class="table table-sm table-bordered">
+                                    <thead>
+                                        <tr>
+                                            <th>Invoice</th>
+                                            <th>Amount</th>
+                                            <th>Payment</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($dsrCollection->payments as $payment)
+                                            <tr>
+                                                <td>{{ $payment->order->invoice_id ?? ('#' . $payment->order_id) }}</td>
+                                                <td>৳{{ number_format($payment->amount, 2) }}</td>
+                                                <td><a href="{{ route('payment-collections.show', $payment) }}">View payment #{{ $payment->id }}</a></td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            @else
+                                <p class="text-muted mb-2">Not mapped to any invoice yet.</p>
+                            @endif
+
+                            @if($dsrCollection->unmapped_amount > 0)
+                                @can('payment_collection_list')
+                                    <a href="{{ route('dsr-collections.map', $dsrCollection) }}" class="btn btn-primary">
+                                        <i class="mdi mdi-link-variant"></i> Map to invoices
+                                    </a>
+                                @endcan
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
                 <!-- Delete -->
                 <div class="card border-danger">
                     <div class="card-body">
-                        <button type="button" class="btn btn-outline-danger delete-btn"
-                            data-bs-toggle="modal"
-                            data-bs-target="#deleteModal"
-                            data-url="{{ route('dsr-collections.destroy', $dsrCollection) }}">
-                            <i class="mdi mdi-delete"></i> Delete This Record
-                        </button>
+                        @if($dsrCollection->isLocked())
+                            <button type="button" class="btn btn-outline-secondary" disabled>
+                                <i class="mdi mdi-lock"></i> Mapped to invoice payments — delete those payments first
+                            </button>
+                        @else
+                            <button type="button" class="btn btn-outline-danger delete-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#deleteModal"
+                                data-url="{{ route('dsr-collections.destroy', $dsrCollection) }}">
+                                <i class="mdi mdi-delete"></i> Delete This Record
+                            </button>
+                        @endif
                     </div>
                 </div>
 

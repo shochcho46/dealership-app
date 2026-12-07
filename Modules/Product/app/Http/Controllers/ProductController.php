@@ -20,10 +20,16 @@ class ProductController extends Controller
     public function index()
     {
         $limit = request()->get('limit', 30);
-        $products = Product::with(['color', 'unit', 'company', 'media'])->latest()->paginate($limit);
+        $products = Product::with(['color', 'unit', 'company', 'media'])
+            ->when(request('search'), fn ($q, $search) => $q->where('name', 'like', "%{$search}%"))
+            ->when(request('company_id'), fn ($q, $companyId) => $q->where('company_id', $companyId))
+            ->latest()
+            ->paginate($limit)
+            ->withQueryString();
+        $companies = Company::orderBy('name')->get();
         // Ids of products the public website shows right now (active + in stock).
         $websiteIds = app(\App\Services\Frontend\CatalogService::class)->products()->keys()->flip();
-        return view('product::product.index', compact('products', 'websiteIds'));
+        return view('product::product.index', compact('products', 'websiteIds', 'companies'));
     }
 
     /**

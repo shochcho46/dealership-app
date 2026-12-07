@@ -90,6 +90,8 @@
                                     </option>
                                 @endforeach
                             </select>
+                            <input type="date" name="date_from" class="form-control" title="Created from" value="{{ request('date_from') }}">
+                            <input type="date" name="date_to" class="form-control" title="Created to" value="{{ request('date_to') }}">
                             <button type="submit" class="btn btn-outline-primary">Filter</button>
                             <a href="{{ route('admin.vendorIndex') }}" class="btn btn-outline-secondary">Reset</a>
                         </form>

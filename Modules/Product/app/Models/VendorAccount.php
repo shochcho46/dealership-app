@@ -17,6 +17,7 @@ class VendorAccount extends Model implements HasMedia
     protected $fillable = [
         'vendor_id',
         'order_id',
+        'dsr_collection_id',
         'payment_method_id',
         'amount',
         'type',
@@ -60,6 +61,14 @@ class VendorAccount extends Model implements HasMedia
     public function order()
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * DSR collection this payment was mapped from (null for normal payments)
+     */
+    public function dsrCollection()
+    {
+        return $this->belongsTo(DsrCollection::class);
     }
 
     /**
