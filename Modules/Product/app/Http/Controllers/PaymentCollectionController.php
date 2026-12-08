@@ -9,6 +9,7 @@ use Modules\Product\Models\VendorAccount;
 use Modules\Product\Models\Vendor;
 use Modules\Product\Models\PaymentMethod;
 use Modules\Product\Models\Order;
+use Modules\Product\Services\PaymentAllocationService;
 use App\Models\Admin;
 
 class PaymentCollectionController extends Controller
@@ -16,7 +17,7 @@ class PaymentCollectionController extends Controller
     public function index(Request $request)
     {
         $limit = $request->get('limit', 50);
-        $query = VendorAccount::with(['vendor', 'order', 'paymentMethod', 'createdBy', 'depositeBy']);
+        $query = VendorAccount::with(['vendor', 'order', 'paymentMethod', 'createdBy', 'depositeBy', 'dsrCollection']);
 
         // Only filter by credit type (2) if no type filter is applied
         if (!$request->filled('type_filter')) {
@@ -112,64 +113,16 @@ class PaymentCollectionController extends Controller
         try {
             return DB::transaction(function () use ($request) {
                 $vendor = Vendor::findOrFail($request->vendor_id);
-                $allocations = collect($request->allocations)
-                    ->mapWithKeys(fn ($amount, $orderId) => [(int) $orderId => round((float) $amount, 2)]);
 
-                $orders = Order::where('vendor_id', $vendor->id)
-                    ->where('payment_status', '!=', 2)
-                    ->whereIn('id', $allocations->keys())
-                    ->orderBy('created_at', 'asc')
-                    ->lockForUpdate()
-                    ->get();
+                $createdPayments = app(PaymentAllocationService::class)->allocate($vendor, $request->allocations, [
+                    'payment_method_id' => $request->payment_method_id,
+                    'collection_date' => $request->collection_date,
+                    'deposite_by' => $request->deposite_by,
+                    'note' => $request->note,
+                ]);
 
-                if ($orders->count() !== $allocations->count()) {
-                    throw new \Exception('One or more selected invoices are invalid or already fully paid.');
-                }
-
-                $processedOrders = [];
-                $createdPayments = [];
-                $totalCollected = 0;
-
-                foreach ($orders as $order) {
-                    $paymentForThisOrder = $allocations[$order->id];
-                    $orderTotalAmount = (float) $order->total_amount;
-                    $alreadyPaid = (float) ($order->paid_amount ?? 0);
-                    $orderRemainingAmount = round($orderTotalAmount - $alreadyPaid, 2);
-
-                    if ($paymentForThisOrder > $orderRemainingAmount) {
-                        throw new \Exception("Amount for invoice {$order->invoice_id} (৳" . number_format($paymentForThisOrder, 2) . ") exceeds its due (৳" . number_format($orderRemainingAmount, 2) . ").");
-                    }
-
-                    $payment = VendorAccount::create([
-                        'vendor_id' => $vendor->id,
-                        'order_id' => $order->id,
-                        'payment_method_id' => $request->payment_method_id,
-                        'amount' => $paymentForThisOrder,
-                        'type' => 2,
-                        'note' => $request->note,
-                        'collection_date' => $request->collection_date,
-                        'deposite_by' => $request->deposite_by
-                    ]);
-
-                    $createdPayments[] = $payment;
-                    $totalCollected += $paymentForThisOrder;
-
-                    // Update order paid_amount and payment_status
-                    $newPaidAmount = round($alreadyPaid + $paymentForThisOrder, 2);
-                    $order->paid_amount = $newPaidAmount;
-
-                    if ($newPaidAmount >= $orderTotalAmount) {
-                        $order->payment_status = 2; // Fully Paid
-                        $order->paid_at = now();
-                    } else {
-                        $order->payment_status = 1; // Partially Paid
-                        $order->paid_at = null;
-                    }
-
-                    $order->save();
-
-                    $processedOrders[] = $order->invoice_id;
-                }
+                $totalCollected = $createdPayments->sum('amount');
+                $processedOrders = $createdPayments->map(fn ($p) => $p->order?->invoice_id)->filter()->all();
 
                 // Attach document to all created payments
                 if ($request->hasFile('payment_document')) {
@@ -226,7 +179,7 @@ class PaymentCollectionController extends Controller
 
     public function show(VendorAccount $paymentCollection)
     {
-        $paymentCollection->load(['vendor', 'order', 'paymentMethod', 'createdBy', 'depositeBy']);
+        $paymentCollection->load(['vendor', 'order', 'paymentMethod', 'createdBy', 'depositeBy', 'dsrCollection']);
 
         return view('product::payment_collection.show', compact('paymentCollection'));
     }

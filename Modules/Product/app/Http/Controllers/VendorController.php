@@ -27,6 +27,8 @@ class VendorController extends Controller
         $limit = request()->get('limit', 64);
         $search = request()->get('search');
         $routePlanId = request()->get('route_plan_id');
+        $dateFrom = request()->get('date_from');
+        $dateTo = request()->get('date_to');
         $query = Vendor::with('country')
             // Old Due (manual entries without order_id)
             ->withSum(
@@ -65,7 +67,10 @@ class VendorController extends Controller
             })
             ->when($routePlanId, function ($q) use ($routePlanId) {
                 $q->where('route_plan_id', $routePlanId);
-            });
+            })
+            // Vendor created date range
+            ->when($dateFrom, fn ($q) => $q->whereDate('created_at', '>=', $dateFrom))
+            ->when($dateTo, fn ($q) => $q->whereDate('created_at', '<=', $dateTo));
 
         // 🔹 Clone full query for overall totals
         $fullQuery = clone $query;
@@ -459,7 +464,9 @@ class VendorController extends Controller
             // Clear all media
             DB::transaction(function () use ($vendorAccount) {
                 $order = $vendorAccount->order;
-                if ($order) {
+                // Only a credit (payment) row affects what was paid on the invoice.
+                // Deleting a debit row must not touch paid_amount / payment_status.
+                if ($order && (int) $vendorAccount->type === 2) {
                     // Remove the amount from paid_amount
                     $order->paid_amount = max(0, $order?->paid_amount - $vendorAccount?->amount);
 

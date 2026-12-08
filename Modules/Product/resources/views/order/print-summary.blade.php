@@ -1,4 +1,4 @@
-{{-- Loading Sheet: pending + confirm orders, one page per day, grouped by SR (place_by). Standalone print page. --}}
+{{-- Loading Sheet: pending + confirm orders, day by day (continuous, no forced page per day), grouped by SR (place_by). Standalone print page. --}}
 <!doctype html>
 <html lang="en">
 <head>
@@ -15,17 +15,19 @@
         .toolbar .print { background: #0d6efd; color: #fff; }
         .toolbar .muted { color: #adb5bd; font-size: 12px; margin-left: 8px; }
 
-        .day { width: 210mm; min-height: 0; margin: 14px auto; padding: 9mm 8mm; background: #fff;
-               box-shadow: 0 2px 10px rgba(0,0,0,.12); page-break-after: always; break-after: page; }
-        .day:last-of-type { page-break-after: auto; break-after: auto; }
+        /* Days flow one after another; a new page starts only when the paper is full */
+        .sheet { width: 210mm; margin: 14px auto; padding: 9mm 8mm; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+        .day { margin-top: 6mm; padding-top: 3mm; border-top: 3px double #111; }
+        .day:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+        .sr-list { font-size: 11px; font-weight: 400; color: #333; }
 
-        .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 5px; margin-bottom: 7px; }
+        .head { page-break-after: avoid; break-after: avoid; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 5px; margin-bottom: 7px; }
         .head h1 { margin: 0; font-size: 17px; letter-spacing: .3px; }
         .head .biz { font-size: 11px; color: #444; }
         .head .date { text-align: right; font-size: 15px; font-weight: 700; }
         .head .date small { display: block; font-size: 10px; font-weight: 400; color: #555; }
 
-        .stats { display: flex; gap: 6px; margin-bottom: 8px; }
+        .stats { page-break-after: avoid; break-after: avoid; display: flex; gap: 6px; margin-bottom: 8px; }
         .stats div { flex: 1; border: 1px solid #ccc; border-radius: 4px; padding: 3px 6px; }
         .stats b { display: block; font-size: 13px; }
 
@@ -56,14 +58,14 @@
         .sign .box .line { border-top: 1px solid #333; padding-top: 1px; font-size: 9.5px; text-align: center; }
         .sign .note { min-height: 22mm; justify-content: flex-start; font-size: 9.5px; color: #555; }
 
-        .day-foot { display: flex; justify-content: space-between; gap: 10mm; margin-top: 12mm; }
+        .day-foot { display: flex; justify-content: space-between; gap: 10mm; margin-top: 8mm; page-break-inside: avoid; break-inside: avoid; }
         .day-foot div { flex: 1; border-top: 1px solid #333; text-align: center; padding-top: 2px; font-size: 10px; }
         .empty { text-align: center; padding: 40mm 0; color: #666; font-size: 14px; }
 
         @media print {
             body { background: #fff; }
             .toolbar { display: none; }
-            .day { margin: 0; padding: 0; width: auto; min-height: 0; box-shadow: none; zoom: var(--fit, 1); }
+            .sheet { margin: 0; padding: 0; width: auto; box-shadow: none; }
         }
     </style>
 </head>
@@ -71,9 +73,10 @@
 <div class="toolbar">
     <button class="print" onclick="window.print()">🖨 Print</button>
     <button onclick="window.close()">Close</button>
-    <span class="muted">{{ $days->count() }} page(s) · one page per day · Pending + Confirm orders only</span>
+    <span class="muted">{{ $days->count() }} day(s) · continuous · Pending + Confirm orders only</span>
 </div>
 
+<main class="sheet">
 @forelse($days as $day)
     <section class="day">
         <div class="head">
@@ -84,6 +87,9 @@
             <div class="date">
                 {{ $day['date']->format('d M Y') }} <span style="font-weight:400">({{ $day['date']->format('l') }})</span>
                 <small>Status: Pending + Confirm · Printed {{ now()->format('d M Y h:i A') }}</small>
+                @if(!empty($srNames))
+                    <small class="sr-list">SR: {{ implode(', ', $srNames) }}</small>
+                @endif
             </div>
         </div>
 
@@ -154,29 +160,8 @@
         </div>
     </section>
 @endforelse
+</main>
 
-<div id="mm" style="position:absolute;top:0;left:0;visibility:hidden;height:100mm;width:1px"></div>
-<script>
-// Shrink a busy day so it always prints on ONE page. 250mm fits A4 (281mm) and US Letter (263mm) with 8mm margins.
-// Measured after fonts load (Bangla names change the height) and again just before printing.
-(function () {
-    var probe = document.getElementById('mm');
-    var mm = probe.offsetHeight / 100;
-    probe.remove(); // must not add an empty page when printing
-    function fitDays() {
-        document.querySelectorAll('.day').forEach(function (day) {
-            var cs = getComputedStyle(day);
-            var content = day.offsetHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-            var fit = Math.min(1, (250 * mm) / content);
-            day.style.setProperty('--fit', fit.toFixed(3));
-        });
-    }
-    fitDays();
-    window.addEventListener('load', fitDays);
-    window.addEventListener('beforeprint', fitDays);
-    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fitDays); }
-})();
-</script>
 @if($days->isNotEmpty())
 <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>
 @endif

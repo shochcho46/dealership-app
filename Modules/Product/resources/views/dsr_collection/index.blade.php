@@ -176,6 +176,7 @@
                                 <th>Deposited By</th>
                                 <th>Created By</th>
                                 <th>Note</th>
+                                <th>Invoice Map</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -218,20 +219,56 @@
                                         @endif
                                     </td>
                                     <td>
+                                        @php $mapStatus = $collection->map_status; @endphp
+                                        @if($mapStatus === 'legacy')
+                                            <span class="text-muted">—</span>
+                                        @else
+                                            @if($mapStatus === 'mapped')
+                                                <span class="badge bg-success">Mapped</span>
+                                            @elseif($mapStatus === 'partial')
+                                                <span class="badge bg-warning text-dark">Partial · ৳{{ number_format($collection->unmapped_amount, 2) }} left</span>
+                                            @else
+                                                <span class="badge bg-secondary">Not mapped</span>
+                                            @endif
+
+                                            @foreach($collection->payments as $payment)
+                                                <br><small>
+                                                    <a href="{{ route('payment-collections.show', $payment) }}">{{ $payment->order->invoice_id ?? ('#' . $payment->order_id) }}</a>
+                                                    : ৳{{ number_format($payment->amount, 2) }}
+                                                </small>
+                                            @endforeach
+
+                                            @if($collection->unmapped_amount > 0)
+                                                @can('payment_collection_list')
+                                                    <br><a href="{{ route('dsr-collections.map', $collection) }}" class="btn btn-sm btn-outline-primary mt-1">
+                                                        <span class="mdi mdi-link-variant"></span> Map to invoices
+                                                    </a>
+                                                @endcan
+                                            @endif
+                                        @endif
+                                    </td>
+                                    <td>
                                         @if(auth()->guard('admin')->user()->hasAnyRole(['SuperAdmin', 'admin']))
                                             <div class="btn-group" role="group">
                                                 <a href="{{ route('dsr-collections.show', $collection) }}"
                                                    class="btn btn-sm btn-outline-info" title="View">
                                                     <span class="mdi mdi-eye"></span>
                                                 </a>
-                                                <button type="button"
-                                                    class="btn btn-sm btn-outline-danger delete-btn"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#deleteModal"
-                                                    data-url="{{ route('dsr-collections.destroy', $collection) }}"
-                                                    title="Delete">
-                                                    <span class="mdi mdi-delete"></span>
-                                                </button>
+                                                @if($collection->isLocked())
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                                                        title="Mapped to invoice payments — delete those payments first">
+                                                        <span class="mdi mdi-lock"></span>
+                                                    </button>
+                                                @else
+                                                    <button type="button"
+                                                        class="btn btn-sm btn-outline-danger delete-btn"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#deleteModal"
+                                                        data-url="{{ route('dsr-collections.destroy', $collection) }}"
+                                                        title="Delete">
+                                                        <span class="mdi mdi-delete"></span>
+                                                    </button>
+                                                @endif
                                             </div>
                                         @else
                                             <span class="text-muted">—</span>
@@ -240,7 +277,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="text-center text-muted py-4">No collection records found.</td>
+                                    <td colspan="10" class="text-center text-muted py-4">No collection records found.</td>
                                 </tr>
                             @endforelse
                         </tbody>

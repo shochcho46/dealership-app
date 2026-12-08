@@ -44,21 +44,20 @@ class OrderController extends Controller
             $query->where('invoice_id', 'like', '%' . $request->invoice_search . '%');
         }
 
-        if ($request->filled('status_filter')) {
+        // Status (multi-select). First open (form never submitted) = Pending;
+        // submitted with nothing selected = all statuses.
+        $statusIds = $this->idsFrom($request, 'status_filter');
+        $isFiltered = $request->filled('filtered') || $request->has('status_filter');
 
-            if ($request->status_filter != 'all') {
-                $query->where('order_status_id', $request->status_filter);
-            }
-
-        // else status_filter = '', show all => no where condition
+        if (!empty($statusIds)) {
+            $query->whereIn('order_status_id', $statusIds);
+        } elseif (!$isFiltered) {
+            $statusIds = [2]; // default: Pending
+            $query->where('order_status_id', 2);
         }
-            else {
-                // Default load pending orders (assuming status_id = 1 is pending)
-                $query->where('order_status_id', 2);
-            }
 
-        if ($request->filled('vendor_filter')) {
-            $query->where('vendor_id', $request->vendor_filter);
+        if ($vendorIds = $this->idsFrom($request, 'vendor_filter')) {
+            $query->whereIn('vendor_id', $vendorIds);
         }
 
         if ($request->filled('date_from')) {
@@ -68,8 +67,9 @@ class OrderController extends Controller
         if ($request->filled('date_to')) {
             $query->whereDate('created_at', '<=', $request->date_to);
         }
-        if ($request->filled('place_by_filter')) {
-            $query->where('place_by', $request->place_by_filter);
+
+        if ($placeByIds = $this->idsFrom($request, 'place_by_filter')) {
+            $query->whereIn('place_by', $placeByIds);
         }
 
         $orders = $query->orderBy('id', 'desc')->paginate(15)->appends($request->query());
@@ -84,21 +84,18 @@ class OrderController extends Controller
         $limit = request()->get('limit', 30);
 
         $filterorderStatuses = OrderStatus::orderBy('id')->get();
-        $orderStatuses = OrderStatus::orderBy('id')->whereIn('id',[3,6])->get();
-        if ($request->status_filter == 'all' || $request->status_filter == 6 || $request->status_filter == 5) {
-            $orderStatuses = [];
-        }
 
-        if ($request->status_filter == 2) {
-            $orderStatuses = OrderStatus::orderBy('id')->whereIn('id',[3,6])->get();
-        }
+        // Bulk status change only when exactly one status is shown (never mix statuses)
+        $single = count($statusIds) === 1 ? $statusIds[0] : null;
+        $orderStatuses = [];
 
-        if ($request->status_filter == 3) {
+        if ($single === 3) {
             $orderStatuses = OrderStatus::orderBy('id')->whereIn('id',[4,6])->get();
-        }
-
-        if ($request->status_filter == 4) {
+        } elseif ($single === 4) {
             $orderStatuses = OrderStatus::orderBy('id')->whereIn('id',[5])->get();
+        } elseif ($single !== null && !in_array($single, [5, 6])) {
+            // Pending (2) and any other open status → Confirm / Cancel (same as before)
+            $orderStatuses = OrderStatus::orderBy('id')->whereIn('id',[3,6])->get();
         }
 
 
@@ -130,9 +127,10 @@ class OrderController extends Controller
         $request->validate([
             'date_from'       => 'nullable|date',
             'date_to'         => 'nullable|date',
-            'place_by_filter' => 'nullable|integer',
-            'vendor_filter'   => 'nullable|integer',
         ]);
+
+        $placeByIds = $this->idsFrom($request, 'place_by_filter');
+        $vendorIds  = $this->idsFrom($request, 'vendor_filter');
 
         $from = $request->filled('date_from') ? \Carbon\Carbon::parse($request->date_from)->startOfDay() : now()->startOfDay();
         $to   = $request->filled('date_to') ? \Carbon\Carbon::parse($request->date_to)->startOfDay() : $from->copy();
@@ -159,14 +157,19 @@ class OrderController extends Controller
         $user = Auth::guard('admin')->user();
         if (!$user->hasAnyRole(['SuperAdmin', 'admin', 'subadmin'])) {
             $query->where('place_by', $user->id);
-        } elseif ($request->filled('place_by_filter')) {
-            $query->where('place_by', $request->place_by_filter);
+        } elseif (!empty($placeByIds)) {
+            $query->whereIn('place_by', $placeByIds);
         }
-        if ($request->filled('vendor_filter')) {
-            $query->where('vendor_id', $request->vendor_filter);
+        if (!empty($vendorIds)) {
+            $query->whereIn('vendor_id', $vendorIds);
         }
 
         $orders = $query->orderBy('created_at')->get();
+
+        // Selected SR names for the sheet header (only when Place By was filtered)
+        $srNames = !empty($placeByIds) && $user->hasAnyRole(['SuperAdmin', 'admin', 'subadmin'])
+            ? Admin::whereIn('id', $placeByIds)->orderBy('name')->pluck('name')->all()
+            : [];
 
         $vendorName = fn ($v) => $v ? ($v->shop_name_bn ?: $v->shop_name) : 'Unknown vendor';
 
@@ -240,7 +243,21 @@ class OrderController extends Controller
 
         $business = \Modules\Admin\Entities\Business::first();
 
-        return view('product::order.print-summary', compact('days', 'from', 'to', 'business'));
+        return view('product::order.print-summary', compact('days', 'from', 'to', 'business', 'srNames'));
+    }
+
+    /**
+     * Read a filter that may be a single value or a multi-select array; returns clean int ids.
+     */
+    private function idsFrom(Request $request, string $key): array
+    {
+        return collect((array) $request->input($key, []))
+            ->filter(fn ($v) => $v !== null && $v !== '' && $v !== 'all')
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -699,11 +716,16 @@ class OrderController extends Controller
             $orderStatus = OrderStatus::find($request->status_id);
 
             foreach ($orders as $order) {
+                $wasAlreadyShipped = (int) $order->order_status_id === 4;
                 $order->update(['order_status_id' => $request->status_id]);
+
+                // A debit already exists if this order was shipped before; shipping again
+                // would double the vendor due and count the stock as sold twice.
+                $hasDebit = VendorAccount::where('order_id', $order->id)->where('type', 1)->exists();
 
                 // If status is shipped (4) or delivered (5), convert froze to sold and create vendor account record
                 // if (in_array($request->status_id, [4, 5])) {
-                if (in_array($request->status_id, [4])) {
+                if (in_array($request->status_id, [4]) && !$wasAlreadyShipped && !$hasDebit) {
                     foreach ($order->orderItems as $orderItem) {
                         foreach ($orderItem->orderItemStocks as $orderItemStock) {
                             $stock = $orderItemStock->stock;

@@ -169,13 +169,19 @@
                     </div> --}}
 
 
+                    @php
+                        $isFiltered = request()->filled('filtered') || request()->has('status_filter');
+                        $selStatuses = array_map('intval', (array) request('status_filter', $isFiltered ? [] : [2]));
+                        $selVendors = array_map('intval', (array) request('vendor_filter', []));
+                        $selPlaceBys = array_map('intval', (array) request('place_by_filter', []));
+                    @endphp
+                    <input type="hidden" name="filtered" value="1">
+
                     <div class="col-md-2">
                         <label class="form-label">Status Filter</label>
-                        <select name="status_filter" class="form-select">
-                            <option value="all" {{ request('status_filter') === null ? 'selected' : '' }}>All Status</option>
+                        <select name="status_filter[]" class="form-select select2" multiple data-placeholder="All Status">
                             @foreach($filterorderStatuses as $status)
-                                <option value="{{ $status->id }}"
-                                    {{ request('status_filter') == $status->id ? 'selected' : '' }}>
+                                <option value="{{ $status->id }}" {{ in_array($status->id, $selStatuses) ? 'selected' : '' }}>
                                     {{ $status->name }}
                                 </option>
                             @endforeach
@@ -185,11 +191,9 @@
 
                     <div class="col-md-2">
                         <label class="form-label">Vendor Filter</label>
-                        <select name="vendor_filter" class="form-select">
-                            <option value="">All Vendors</option>
+                        <select name="vendor_filter[]" class="form-select select2" multiple data-placeholder="All Vendors">
                             @foreach($vendors as $vendor)
-                                <option value="{{ $vendor->id }}"
-                                    {{ request('vendor_filter') == $vendor->id ? 'selected' : '' }}>
+                                <option value="{{ $vendor->id }}" {{ in_array($vendor->id, $selVendors) ? 'selected' : '' }}>
                                     {{ $vendor->shop_name }}
                                 </option>
                             @endforeach
@@ -198,11 +202,9 @@
 
                      <div class="col-md-2">
                         <label class="form-label">Place By</label>
-                        <select name="place_by_filter" class="form-select">
-                            <option value="">All Place By</option>
+                        <select name="place_by_filter[]" class="form-select select2" multiple data-placeholder="All Place By">
                             @foreach($placeBys as $placeBy)
-                                <option value="{{ $placeBy->id }}"
-                                    {{ request('place_by_filter') == $placeBy->id ? 'selected' : '' }}>
+                                <option value="{{ $placeBy->id }}" {{ in_array($placeBy->id, $selPlaceBys) ? 'selected' : '' }}>
                                     {{ $placeBy->name }}
                                 </option>
                             @endforeach
