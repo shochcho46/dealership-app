@@ -287,6 +287,13 @@
                     <div class="card-body">
                         @if($paymentCollection->order)
                             <p><strong>Invoice:</strong> <span class="badge bg-info">{{ $paymentCollection->order->invoice_id }}</span></p>
+                            @if($paymentCollection->dsr_collection_id)
+                                <p><strong>Source:</strong>
+                                    <a href="{{ route('dsr-collections.show', $paymentCollection->dsr_collection_id) }}">
+                                        DSR Collection #{{ $paymentCollection->dsr_collection_id }}
+                                    </a>
+                                </p>
+                            @endif
                             <p><strong>Total:</strong> ৳{{ number_format($paymentCollection->order->total_amount, 2) }}</p>
                             <p><strong>Status:</strong>
                                 @if($paymentCollection->order->payment_status == 0)

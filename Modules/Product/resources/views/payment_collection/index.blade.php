@@ -167,6 +167,11 @@
                                         @else
                                             <span class="text-muted">General Collection</span>
                                         @endif
+                                        @if($collection->dsr_collection_id)
+                                            <br><a href="{{ route('dsr-collections.show', $collection->dsr_collection_id) }}" class="badge bg-secondary text-decoration-none">
+                                                From DSR #{{ $collection->dsr_collection_id }}
+                                            </a>
+                                        @endif
                                     </td>
                                     <td>{{ $collection->paymentMethod->account_name ?? 'N/A' }}</td>
                                     <td>

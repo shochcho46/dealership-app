@@ -126,7 +126,8 @@ class DamageReturnLostController extends Controller
             'order_item_id' => 'required|exists:order_items,id',
             'quantity' => 'required|integer|min:1',
             'reason' => 'required|string|max:500',
-            'unit_price' => 'required|numeric|min:0',
+            // Display only — the real amount is calculated on the server (calculateActualAmount)
+            'unit_price' => 'nullable|numeric|min:0',
             'images.*' => 'nullable|image|mimes:jpeg,png,jpg'
         ]);
 
@@ -148,6 +149,9 @@ class DamageReturnLostController extends Controller
             $statusMap = ['damage' => 1, 'return' => 2, 'lost' => 3];
             $status = $statusMap[$request->type];
 
+            // Actual amount for these pieces (price minus their proportional share of the line discount)
+            $actualAmount = $this->calculateActualAmount($orderItem, (int) $request->quantity);
+
             // Create damage/return/lost record
             $record = DamageReturnLost::create([
                 'product_id' => $orderItem->product_id,
@@ -157,7 +161,7 @@ class DamageReturnLostController extends Controller
                 'quantity' => $request->quantity,
                 'status' => $status,
                 'purchase_price' => $orderItem->purchase_price,
-                'total_price' => $request->quantity * $request->unit_price,
+                'total_price' => $actualAmount,
                 'order_item_stock_id' => null, // Will be set after processing
                 'reason' => $request->reason
             ]);
@@ -171,8 +175,11 @@ class DamageReturnLostController extends Controller
             // Update order totals
             $this->updateOrderTotals($orderItem->order, $request->quantity, $request->type,$record);
 
-            // Update vendor account
-            $this->updateVendorAccount($orderItem->order, $request->quantity * $request->unit_price, $request->type);
+            // Update vendor account (debit follows the order's new total)
+            $this->updateVendorAccount($orderItem->order, $record->total_price, $request->type);
+
+            // Re-evaluate Paid / Partial / Unpaid against the reduced total
+            $this->syncPaymentStatus($orderItem->order);
 
             // Handle image uploads using Spatie Media Library
             if ($request->hasFile('images')) {
@@ -223,7 +230,7 @@ class DamageReturnLostController extends Controller
             $this->updateOrderItemTotals($orderItem, -$damageReturnLost->quantity, $type);
 
             // Update order totals (add back the amount)
-            $order->total_amount += $damageReturnLost->total_price;
+            $order->total_amount = round((float) $order->total_amount + (float) $damageReturnLost->total_price, 2);
 
             // Update order totals (reverse the quantities)
             switch ($type) {
@@ -250,12 +257,16 @@ class DamageReturnLostController extends Controller
                                                                   ->first();
 
             if ($vendorAccount) {
-                $vendorAccount->amount += $damageReturnLost->total_price;
+                // Keep the debit equal to the order total
+                $vendorAccount->amount = max(0, (float) $order->total_amount);
                 $vendorAccount->note = ($vendorAccount->note ?? '') .
                                      " | {$type} record deleted: +৳" . number_format($damageReturnLost->total_price, 2) .
                                      " on " . now()->format('Y-m-d H:i:s');
                 $vendorAccount->save();
             }
+
+            // Re-evaluate Paid / Partial / Unpaid against the restored total
+            $this->syncPaymentStatus($order);
 
             // Delete media files
             $damageReturnLost->clearMediaCollection('evidence_pic');
@@ -444,10 +455,67 @@ class DamageReturnLostController extends Controller
         $totalQuantity = $order->orderItems()->sum('quantity');
         $order->total_quantity = $totalQuantity;
         $order->total_quantity = $totalQuantity;
-        // Decrease total_amount by the total price of the record
+        // Decrease total_amount by the total price of the record (never below 0)
         if ($record) {
-            $order->total_amount -= $record->total_price;
+            $order->total_amount = max(0, round((float) $order->total_amount - (float) $record->total_price, 2));
         }
+        $order->save();
+    }
+
+    /**
+     * Actual money value of $qty pieces of an order item.
+     *
+     * The line discount is shared per piece (proportional): each piece is worth
+     * (sell_price × quantity − discount_price) / quantity. When these are the last
+     * remaining pieces of the line, the amount is "line total − already processed",
+     * so rounding never leaves paisa behind or pushes the invoice negative.
+     */
+    private function calculateActualAmount(OrderItem $orderItem, int $qty): float
+    {
+        $lineQty = (int) $orderItem->quantity;
+        if ($lineQty <= 0 || $qty <= 0) {
+            return 0.0;
+        }
+
+        $lineNet = round(((float) $orderItem->sell_price * $lineQty) - (float) ($orderItem->discount_price ?? 0), 2);
+
+        $existing = DamageReturnLost::where('order_item_id', $orderItem->id);
+        $alreadyQty = (int) (clone $existing)->sum('quantity');
+        $alreadyAmount = (float) (clone $existing)->sum('total_price');
+
+        if ($alreadyQty + $qty >= $lineQty) {
+            // Last pieces of the line: take exactly what is left of the line value
+            $amount = round($lineNet - $alreadyAmount, 2);
+        } else {
+            $amount = round($lineNet * $qty / $lineQty, 2);
+        }
+
+        // Never remove more than the invoice still holds
+        $orderTotal = (float) ($orderItem->order->total_amount ?? 0);
+
+        return max(0, min($amount, $orderTotal));
+    }
+
+    /**
+     * Recalculate payment status after the order total changed.
+     * Same rule as PaymentCollectionController: covered total (incl. 0) = Paid.
+     */
+    private function syncPaymentStatus(Order $order): void
+    {
+        $total = round((float) $order->total_amount, 2);
+        $paid = round((float) ($order->paid_amount ?? 0), 2);
+
+        if ($total <= $paid) {
+            $order->payment_status = 2; // Fully Paid
+            $order->paid_at = $order->paid_at ?? now();
+        } elseif ($paid > 0) {
+            $order->payment_status = 1; // Partially Paid
+            $order->paid_at = null;
+        } else {
+            $order->payment_status = 0; // Unpaid
+            $order->paid_at = null;
+        }
+
         $order->save();
     }
 
@@ -462,11 +530,8 @@ class DamageReturnLostController extends Controller
                                                               ->first();
 
         if ($vendorAccount) {
-            // Reduce the vendor account amount as the order value has decreased
-            $vendorAccount->amount -= $amount;
-
-            // Ensure amount doesn't go negative
-            $vendorAccount->amount = max(0, $vendorAccount->amount);
+            // Keep the debit equal to the order's (already reduced) total
+            $vendorAccount->amount = max(0, (float) $order->total_amount);
 
             $vendorAccount->note = ($vendorAccount->note ?? '') .
                                  " | {$type} adjustment: -৳" . number_format($amount, 2) .

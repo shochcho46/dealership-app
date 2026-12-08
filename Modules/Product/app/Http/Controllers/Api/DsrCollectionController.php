@@ -32,7 +32,7 @@ class DsrCollectionController extends Controller
             ]);
 
             $perPage = $request->input('per_page', 15);
-            $query = DsrCollection::with(['vendor', 'paymentMethod', 'createdBy', 'depositeBy']);
+            $query = DsrCollection::with(['vendor', 'paymentMethod', 'createdBy', 'depositeBy', 'payments.order']);
 
             // Apply filters
             if ($request->filled('vendor_id')) {
@@ -145,7 +145,7 @@ class DsrCollectionController extends Controller
                 }
             }
 
-            $collection->load(['vendor', 'paymentMethod', 'createdBy', 'depositeBy']);
+            $collection->load(['vendor', 'paymentMethod', 'createdBy', 'depositeBy', 'payments.order']);
 
             return response()->json([
                 'success' => true,
@@ -177,7 +177,7 @@ class DsrCollectionController extends Controller
     public function show($id)
     {
         try {
-            $collection = DsrCollection::with(['vendor', 'paymentMethod', 'createdBy', 'depositeBy'])
+            $collection = DsrCollection::with(['vendor', 'paymentMethod', 'createdBy', 'depositeBy', 'payments.order'])
                 ->findOrFail($id);
 
             return response()->json([
@@ -218,6 +218,13 @@ class DsrCollectionController extends Controller
                     'success' => false,
                     'message' => 'You do not have permission to delete this collection'
                 ], 403);
+            }
+
+            if ($collection->isLocked()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Collection is mapped to invoice payments. Delete those payments first.'
+                ], 422);
             }
 
             $collection->delete();

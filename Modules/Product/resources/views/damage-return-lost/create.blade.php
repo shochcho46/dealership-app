@@ -320,10 +320,14 @@
                             <div class="mb-3">
                                 <label class="form-label">Unit Price *</label>
                                 <input type="number" name="unit_price" class="form-control"
-                                       id="unitPriceInput" step="0.01" min="0" required readonly>
+                                       id="unitPriceInput" step="0.01" min="0" readonly>
                                 @error('unit_price')
                                     <div class="invalid-feedback d-block">{{ $message }}</div>
                                 @enderror
+                                <div class="mt-2">
+                                    <strong>Return amount (approx.): ৳<span id="returnAmountPreview">0.00</span></strong>
+                                    <br><small class="text-muted">Discount is shared per piece. Final amount is calculated by the system.</small>
+                                </div>
                             </div>
 
                             <div class="mb-3">
@@ -378,6 +382,12 @@
 let selectedOrderItem = null;
 let maxQuantity = 0;
 let selectedImages = [];
+let selectedUnitPrice = 0; // unrounded per-piece value (price minus per-piece discount share)
+
+function updateReturnAmountPreview() {
+    const qty = parseInt(document.getElementById('quantityInput').value) || 0;
+    document.getElementById('returnAmountPreview').textContent = (selectedUnitPrice * qty).toFixed(2);
+}
 
 function searchOrders() {
     const search = document.getElementById('orderSearch').value;
@@ -452,6 +462,8 @@ function selectOrderItem(itemId, availableQty, unitPrice) {
 
     selectedOrderItem = itemId;
     maxQuantity = availableQty;
+    selectedUnitPrice = unitPrice;
+    updateReturnAmountPreview();
 
     // Enable submit button
     updateSubmitButton();
@@ -470,7 +482,12 @@ function changeQuantity(delta) {
     if (newValue > maxQuantity) newValue = maxQuantity;
 
     input.value = newValue;
+    updateReturnAmountPreview();
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('quantityInput').addEventListener('input', updateReturnAmountPreview);
+});
 
 function previewImages(input) {
     const preview = document.getElementById('evidencePreview');

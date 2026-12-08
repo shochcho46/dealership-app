@@ -71,6 +71,26 @@
                         <div class="card-title">All Products</div>
                     </div>
                     <div class="card-body">
+                        <form method="GET" action="{{ route('admin.productIndex') }}" class="row g-2 mb-3">
+                            <div class="col-md-4">
+                                <input type="text" name="search" class="form-control" placeholder="Product name..." value="{{ request('search') }}">
+                            </div>
+                            <div class="col-md-4">
+                                <select name="company_id" class="form-select select2" data-placeholder="All Companies">
+                                    <option value="">All Companies</option>
+                                    @foreach($companies as $company)
+                                        <option value="{{ $company->id }}" {{ request('company_id') == $company->id ? 'selected' : '' }}>
+                                            {{ $company->name }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-4 d-flex gap-2">
+                                <button type="submit" class="btn btn-outline-primary"><span class="mdi mdi-magnify"></span> Filter</button>
+                                <a href="{{ route('admin.productIndex') }}" class="btn btn-outline-secondary">Reset</a>
+                            </div>
+                        </form>
+
                         <div class="table-responsive">
                             <table class="table table-striped table-hover">
                                 <thead>
