@@ -130,6 +130,30 @@ class Order extends Model
     }
 
     /**
+     * Refund/adjustment settlements made from this order's surplus
+     */
+    public function vendorRefunds()
+    {
+        return $this->hasMany(VendorRefund::class);
+    }
+
+    /**
+     * Orders paid more than their (return-reduced) total
+     */
+    public function scopeRefundable($query)
+    {
+        return $query->whereRaw('ROUND(COALESCE(paid_amount, 0) - total_amount, 2) > 0');
+    }
+
+    /**
+     * Money paid above the invoice total (e.g. after a return on a paid invoice)
+     */
+    public function getSurplusAttribute(): float
+    {
+        return max(0, round((float) ($this->paid_amount ?? 0) - (float) $this->total_amount, 2));
+    }
+
+    /**
      * Scope for active orders
      */
     public function scopeActive($query)

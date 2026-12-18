@@ -348,8 +348,11 @@ class VendorController extends Controller
         $allTimeCredit = $allTimeAccounts->where('type', 2)->sum('amount');
         $allTimeBalance = VendorAccount::getVendorBalance($vendor->id);
         $totalTransactions = $allTimeAccounts->count();
-        $accounts =  $accountsQuery->paginate($limit);
+        // Keep start_date / end_date in the page links
+        $accounts =  $accountsQuery->paginate($limit)->withQueryString();
         $admins = Admin::role(['admin', 'subadmin', 'dsr', 'sr'])->orderBy('name')->get();
+        // Overpaid after returns, waiting for a Vendor Refund / Adjustment
+        $refundableAmount = $vendor->refundableAmount();
         $startDate = $startDate->format('Y-m-d');
         $endDate = $endDate->format('Y-m-d');
         return view('product::vendor.account', compact(
@@ -365,6 +368,7 @@ class VendorController extends Controller
             'startDate',
             'endDate',
             'admins',
+            'refundableAmount',
         ));
     }
 
@@ -377,8 +381,14 @@ class VendorController extends Controller
         $vendor = Vendor::where('uuid', $uuid)->firstOrFail();
 
         // Get date range from request or default to current month
-        $startDate = $request->get('start_date', now()->startOfMonth()->format('Y-m-d'));
-        $endDate = $request->get('end_date', now()->endOfMonth()->format('Y-m-d'));
+        // Whole days: an entry made on the end date must be included
+        $startDate = $request->filled('start_date')
+            ? Carbon::parse($request->start_date)->startOfDay()
+            : now()->startOfMonth()->startOfDay();
+
+        $endDate = $request->filled('end_date')
+            ? Carbon::parse($request->end_date)->endOfDay()
+            : now()->endOfMonth()->endOfDay();
 
         // Build query for vendor accounts with eager loading
         $accountsQuery = VendorAccount::where('vendor_id', $vendor->id)
@@ -401,7 +411,10 @@ class VendorController extends Controller
         $allTimeBalance = VendorAccount::getVendorBalance($vendor->id);
         $totalTransactions = $allTimeAccounts->count();
         $businessDetail = Business::first();
-        $accounts =  $accountsQuery->paginate($limit);
+        // Keep start_date / end_date in the page links
+        $accounts =  $accountsQuery->paginate($limit)->withQueryString();
+        $startDate = $startDate->format('Y-m-d');
+        $endDate = $endDate->format('Y-m-d');
 
         return view('product::vendor.public-account', compact(
             'vendor',
@@ -460,6 +473,10 @@ class VendorController extends Controller
 
      public function destroyVendorAccount(VendorAccount $vendorAccount)
     {
+        if ($vendorAccount->vendor_refund_id) {
+            return back()->with('error', 'This row was created by a Vendor Refund / Adjustment. Delete that settlement instead.');
+        }
+
         try {
             // Clear all media
             DB::transaction(function () use ($vendorAccount) {

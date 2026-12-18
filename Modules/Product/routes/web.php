@@ -16,6 +16,7 @@ use Modules\Product\Http\Controllers\DsrCollectionController;
 use Modules\Product\Http\Controllers\WebsiteInquiryController;
 use Modules\Product\Http\Controllers\InvoiceController;
 use Modules\Product\Http\Controllers\DamageReturnLostController;
+use Modules\Product\Http\Controllers\VendorRefundController;
 use Modules\Product\Http\Controllers\ExpenseHeadController;
 use Modules\Product\Http\Controllers\ExpenseListController;
 use Modules\Product\Http\Controllers\CompanyController;
@@ -253,6 +254,18 @@ Route::prefix('admin')->group(function () {
             Route::get('damage-return-lost-search/orders', 'searchOrders')->name('damage-return-lost.searchOrders');
             Route::get('damage-return-lost-search/order-items', 'getOrderItems')->name('damage-return-lost.getOrderItems');
             Route::get('damage-return-lost/test', 'test')->name('damage-return-lost.test');
+        });
+
+        // Vendor Refund / Adjustment (settle surplus left by a return on a paid invoice)
+        // Static routes first, wildcard {vendorRefund} last
+        Route::controller(VendorRefundController::class)->group(function () {
+            Route::get('vendor-refund/search-vendors', 'searchVendors')->name('vendor-refunds.vendors.search');
+            Route::get('vendor-refund/vendor/{vendor}/orders', 'vendorOrders')->name('vendor-refunds.vendor.orders');
+            Route::get('vendor-refund/refundable', 'refundable')->name('vendor-refunds.refundable');
+            Route::get('vendor-refund/index', 'index')->name('vendor-refunds.index');
+            Route::get('vendor-refund/create', 'create')->name('vendor-refunds.create');
+            Route::post('vendor-refund/store', 'store')->name('vendor-refunds.store');
+            Route::delete('vendor-refund/{vendorRefund}', 'destroy')->name('vendor-refunds.destroy');
         });
 
         // Expense Head routes
