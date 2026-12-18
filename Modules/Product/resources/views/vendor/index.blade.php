@@ -52,7 +52,7 @@
                     <h1 class="mt-3">Vendor List</h1>
                     <div class="text-end">
                         <button type="button" id="printAllQrBtn" class="btn btn-outline-dark me-2">
-                            <span class="mdi mdi-qrcode"></span> Print All QR
+                            <span class="mdi mdi-qrcode"></span> Print All QR ({{ $qrVendors->count() }})
                         </button>
                         <a href="{{ route('admin.vendorExport') }}" class="btn btn-success me-2">
                             <span class="mdi mdi-file-excel"></span> Export Excel
@@ -247,17 +247,6 @@
 @endsection
 
 @php
-    $vendorsQrData = $vendors->map(function ($vendor) {
-        return [
-            'uuid' => $vendor->uuid,
-            'name' => $vendor->shop_name,
-            'name_bn' => $vendor->shop_name_bn,
-            'mobile' => $vendor->mobile,
-            'contact' => $vendor->contact_person ?? 'N/A',
-            'address' => $vendor->full_address ?? 'N/A',
-        ];
-    });
-
     $businessQrData = [
         'name' => $businessDetail->company_name ?? 'N/A',
         'mobileOne' => $businessDetail->mobile_one ?? 'N/A',
@@ -268,7 +257,8 @@
 @push('custome-js')
 <script src="{{ asset('vendor/qrcode/qrcode.min.js') }}"></script>
 <script>
-    const allVendorsQrData = @json($vendorsQrData);
+    // All active vendors matching the filters (built in VendorController::index)
+    const allVendorsQrData = @json($qrVendors);
     const businessInfo = @json($businessQrData);
     const banglaFontUrl = @json(asset('fonts/kalpurush.ttf'));
 

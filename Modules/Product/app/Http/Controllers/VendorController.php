@@ -102,6 +102,17 @@ class VendorController extends Controller
         $pageOldDue = $vendors->getCollection()->sum('old_due');
         $pageDueBalance = $vendors->getCollection()->sum('due_balance');
 
+        // QR print list: every active vendor matching the current filters (not just this page)
+        $qrVendors = $allVendors->where('status', 1)->sortBy('id')->values()
+            ->map(fn ($v) => [
+                'uuid' => $v->uuid,
+                'name' => $v->shop_name,
+                'name_bn' => $v->shop_name_bn,
+                'mobile' => $v->mobile,
+                'contact' => $v->contact_person ?? 'N/A',
+                'address' => $v->full_address ?? 'N/A',
+            ]);
+
         $businessDetail = Business::first();
         $routePlans = RoutePlan::orderBy('name')->get();
 
@@ -112,7 +123,8 @@ class VendorController extends Controller
             'pageOldDue',
             'pageDueBalance',
             'businessDetail',
-            'routePlans'
+            'routePlans',
+            'qrVendors'
         ));
     }
 
