@@ -353,6 +353,18 @@
                     </li>
                 @endcan
 
+                @can('vendor_refund_list')
+                    @cannot('damage_return_lost_list')
+                        <li class="nav-header">RETURN MANAGEMENT</li>
+                    @endcannot
+                    <li class="nav-item">
+                        <a href="{{ route('vendor-refunds.index') }}" class="nav-link {{ request()->is('admin/vendor-refund/*') ? 'active' : '' }}">
+                            <i class="nav-icon mdi mdi-cash-refund"></i>
+                            <p>Vendor Refund / Adjustment</p>
+                        </a>
+                    </li>
+                @endcan
+
 
                 @canany(['order_report', 'collection_list', 'sell_summery_list', 'financial_summery_list', 'profitable_product_list','inspection_list', 'order_profit_list'])
                 <!-- Reports Section -->

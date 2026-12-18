@@ -186,6 +186,10 @@ class PaymentCollectionController extends Controller
 
     public function destroy(VendorAccount $paymentCollection)
     {
+        if ($paymentCollection->vendor_refund_id) {
+            return back()->with('error', 'This row was created by a Vendor Refund / Adjustment. Delete that settlement instead.');
+        }
+
         try {
             return DB::transaction(function() use ($paymentCollection) {
                 // Get the order if exists
