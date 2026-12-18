@@ -306,6 +306,14 @@
                                             <i class="mdi mdi-delete"></i>
                                         </button>
                                     </div>
+                                    @can('vendor_refund_list')
+                                        @if($record->order && $record->order->surplus > 0)
+                                            <a href="{{ route('vendor-refunds.create', ['order' => $record->order_id]) }}"
+                                               class="btn btn-sm btn-success mt-1" title="Invoice is overpaid after this return">
+                                                <i class="mdi mdi-cash-refund"></i> Settle ৳{{ number_format($record->order->surplus, 2) }}
+                                            </a>
+                                        @endif
+                                    @endcan
                                 </td>
                             </tr>
 

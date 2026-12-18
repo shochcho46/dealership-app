@@ -90,6 +90,19 @@ class Vendor extends Model implements HasMedia
     }
 
     /**
+     * Total money this vendor overpaid on invoices (after returns) and that is not yet settled
+     */
+    public function refundableAmount(): float
+    {
+        $sum = Order::where('vendor_id', $this->id)
+            ->refundable()
+            ->selectRaw('SUM(COALESCE(paid_amount, 0) - total_amount) as surplus')
+            ->value('surplus');
+
+        return round((float) $sum, 2);
+    }
+
+    /**
      * Get vendor balance
      */
     public function getBalanceAttribute()

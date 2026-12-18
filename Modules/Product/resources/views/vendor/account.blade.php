@@ -231,6 +231,21 @@
             </div>
         </div>
 
+        @if(($refundableAmount ?? 0) > 0)
+            <div class="alert alert-warning d-flex justify-content-between align-items-center">
+                <div>
+                    <i class="mdi mdi-cash-refund"></i>
+                    <strong>Refundable / Advance: ৳{{ number_format($refundableAmount, 2) }}</strong>
+                    — this shop paid more than its invoice total after returns.
+                </div>
+                @can('vendor_refund_list')
+                    <a href="{{ route('vendor-refunds.create') }}?order={{ \Modules\Product\Models\Order::refundable()->where('vendor_id', $vendor->id)->value('id') }}" class="btn btn-sm btn-success">
+                        <i class="mdi mdi-cash-refund"></i> Settle
+                    </a>
+                @endcan
+            </div>
+        @endif
+
         <!-- Transactions Table -->
         <div class="card card-primary card-outline">
             <div class="card-header">
@@ -282,7 +297,7 @@
                         <tbody>
                             @forelse($accounts as $account)
                                 <tr>
-                                    <td>{{ $loop->iteration }}</td>
+                                    <td>{{ $accounts->firstItem() + $loop->index }}</td>
                                     <td>{{ $account->collection_date ? $account->collection_date->format('d M, Y') : $account->created_at->format('d M, Y') }}</td>
                                     <td>
                                         @if($account->order)

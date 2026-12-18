@@ -131,7 +131,7 @@ class DamageReturnLostController extends Controller
             'images.*' => 'nullable|image|mimes:jpeg,png,jpg'
         ]);
 
-
+        try {
             DB::beginTransaction();
 
             $orderItem = OrderItem::with(['order.vendor', 'product', 'orderItemStocks.stock'])->find($request->order_item_id);
@@ -191,9 +191,19 @@ class DamageReturnLostController extends Controller
 
             DB::commit();
 
-            return redirect()->route('damage-return-lost.index')
-                ->with('success', ucfirst($request->type) . ' record created successfully.');
+            $message = ucfirst($request->type) . ' record created successfully.';
+            $surplus = $orderItem->order->fresh()->surplus;
+            if ($surplus > 0) {
+                $message .= ' This invoice is now paid ৳' . number_format($surplus, 2)
+                    . ' more than its total. Settle it from Vendor Refund / Adjustment.';
+            }
 
+            return redirect()->route('damage-return-lost.index')->with('success', $message);
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return back()->withInput()->with('error', 'Failed to save record: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -252,8 +262,11 @@ class DamageReturnLostController extends Controller
             $order->save();
 
             // Update vendor account (add back the amount)
+            // The invoice's own debit row (not refund/adjustment debits from Vendor Refund)
             $vendorAccount = VendorAccount::where('order_id', $order->id)
                                                                   ->where('type', 1)
+                                                                  ->whereNull('vendor_refund_id')
+                                                                  ->orderBy('id')
                                                                   ->first();
 
             if ($vendorAccount) {
@@ -525,8 +538,11 @@ class DamageReturnLostController extends Controller
     private function updateVendorAccount($order, $amount, $type)
     {
         // Find existing vendor account record for this order
+        // The invoice's own debit row (not refund/adjustment debits from Vendor Refund)
         $vendorAccount = \Modules\Product\Models\VendorAccount::where('order_id', $order->id)
                                                               ->where('type', 1) // Debit type
+                                                              ->whereNull('vendor_refund_id')
+                                                              ->orderBy('id')
                                                               ->first();
 
         if ($vendorAccount) {

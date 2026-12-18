@@ -18,6 +18,7 @@ class VendorAccount extends Model implements HasMedia
         'vendor_id',
         'order_id',
         'dsr_collection_id',
+        'vendor_refund_id',
         'payment_method_id',
         'amount',
         'type',
@@ -69,6 +70,14 @@ class VendorAccount extends Model implements HasMedia
     public function dsrCollection()
     {
         return $this->belongsTo(DsrCollection::class);
+    }
+
+    /**
+     * Refund/adjustment settlement that created this row (null for normal rows)
+     */
+    public function vendorRefund()
+    {
+        return $this->belongsTo(VendorRefund::class);
     }
 
     /**

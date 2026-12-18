@@ -264,7 +264,7 @@
                         <tbody>
                             @forelse($accounts as $account)
                                 <tr>
-                                    <td>{{ $loop->iteration }}</td>
+                                    <td>{{ $accounts->firstItem() + $loop->index }}</td>
                                     <td>{{ $account->collection_date ? $account->collection_date->format('d M, Y') : $account->created_at->format('d M, Y') }}</td>
                                     <td>
                                         @if($account->order)
